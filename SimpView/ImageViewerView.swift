@@ -57,6 +57,7 @@ struct ImageViewerView: View {
             {
                 HStack(spacing: 0) {
                     Text(presentation.title)
+                        .foregroundStyle(Color(nsColor: .textColor))
                         .font(.system(size: 12))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -72,6 +73,7 @@ struct ImageViewerView: View {
 
                     Spacer(minLength: 0)
                 }
+                .compositingGroup()
                 .opacity(0.5)
                 .padding(.leading, 86)
                 .padding(.trailing, 8)
