@@ -880,6 +880,16 @@ private final class MagnifyingScrollView: NSScrollView, NSGestureRecognizerDeleg
             pan.maximumNumberOfTouches = 1
             pan.delegate = self
             addGestureRecognizer(pan)
+
+            let tap = NSClickGestureRecognizer(
+                target: self,
+                action: #selector(handleTouchTap(_:))
+            )
+            tap.allowedTouchTypes = .direct
+            tap.buttonMask = 0
+            tap.numberOfTouchesRequired = 1
+            tap.delegate = self
+            addGestureRecognizer(tap)
         }
     }
 
@@ -887,7 +897,7 @@ private final class MagnifyingScrollView: NSScrollView, NSGestureRecognizerDeleg
         _ gestureRecognizer: NSGestureRecognizer,
         shouldAttemptToRecognizeWith event: NSEvent
     ) -> Bool {
-        // Only the screen pan uses this delegate. Mouse/trackpad keep their paths.
+        // Only screen gestures use this delegate. Mouse/trackpad keep their paths.
         false
     }
 
@@ -904,6 +914,39 @@ private final class MagnifyingScrollView: NSScrollView, NSGestureRecognizerDeleg
     ) -> Bool {
         // Adding a second finger cancels the one-finger pan and permits pinch.
         otherGestureRecognizer === magnificationGestureRecognizer
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: NSGestureRecognizer,
+        shouldRequireFailureOf otherGestureRecognizer: NSGestureRecognizer
+    ) -> Bool {
+        // A drag starting in a navigation region must pan rather than navigate.
+        gestureRecognizer is NSClickGestureRecognizer
+            && otherGestureRecognizer is NSPanGestureRecognizer
+    }
+
+    @objc private func handleTouchTap(_ recognizer: NSClickGestureRecognizer) {
+        guard recognizer.state == .ended else {
+            return
+        }
+        let point = recognizer.location(in: self)
+        let viewport = pannableBounds
+        let regionWidth = min(viewport.width / 3, 150)
+        let regionMinY = viewport.minY + viewport.height / 4
+        let regionMaxY = regionMinY + viewport.height / 2
+        guard viewport.contains(point), point.y >= regionMinY, point.y < regionMaxY else {
+            return
+        }
+        if point.x < viewport.minX + regionWidth {
+            requestHorizontalNavigation(-1)
+        } else if point.x >= viewport.maxX - regionWidth {
+            requestHorizontalNavigation(1)
+        }
+    }
+
+    private func requestHorizontalNavigation(_ offset: Int) {
+        let direction = userInterfaceLayoutDirection == .rightToLeft ? -1 : 1
+        userAdjacentNavigationRequested?(offset * direction)
     }
 
     @objc private func handleTouchPan(_ recognizer: NSPanGestureRecognizer) {
@@ -1198,8 +1241,8 @@ private final class MagnifyingScrollView: NSScrollView, NSGestureRecognizerDeleg
                 return
             }
 
-            // AppKit's swipe amount describes content movement. Page-style
-            // navigation uses the opposite sign: swiping right goes forward.
+            // AppKit's swipe amount describes content movement. Convert it to
+            // a page direction, then apply the interface's reading direction.
             let navigationOffset = settledAmount > 0 ? -1 : 1
             didNavigate = true
             Task { @MainActor [weak self] in
@@ -1208,7 +1251,7 @@ private final class MagnifyingScrollView: NSScrollView, NSGestureRecognizerDeleg
                 }
 
                 scrollMode = nil
-                userAdjacentNavigationRequested?(navigationOffset)
+                requestHorizontalNavigation(navigationOffset)
             }
         }
     }
