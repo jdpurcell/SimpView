@@ -37,11 +37,7 @@ struct ImageViewerView: View {
                     )
                 }
             } else {
-                ContentUnavailableView {
-                    Label("No Image", systemImage: "photo")
-                } description: {
-                    Text("Open an image to view it.")
-                }
+                EmptyViewport()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -104,5 +100,47 @@ struct ImageViewerView: View {
             isDropTargeted = $0
         }
         .ignoresSafeArea(.container, edges: .top)
+    }
+}
+
+private struct EmptyViewport: NSViewRepresentable {
+    func makeNSView(context: Context) -> EmptyViewportView {
+        EmptyViewportView()
+    }
+
+    func updateNSView(_ view: EmptyViewportView, context: Context) {
+    }
+}
+
+private final class EmptyViewportView: NSView {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        let label = NSTextField(labelWithString: "No image loaded")
+        label.textColor = .secondaryLabelColor
+        let icon = NSImageView(image: NSImage(systemSymbolName: "photo", accessibilityDescription: nil)!)
+        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 40, weight: .regular)
+        icon.contentTintColor = .tertiaryLabelColor
+        let stack = NSStackView(views: [icon, label])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let window else {
+            return nil
+        }
+        return WindowManager.shared.viewportContextMenu(for: window)
     }
 }

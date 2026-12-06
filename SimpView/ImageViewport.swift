@@ -767,6 +767,13 @@ private final class MagnifyingScrollView: NSScrollView, NSGestureRecognizerDeleg
     private var panScrollEndTask: Task<Void, Never>?
     private var scrollMode: ScrollMode?
 
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let window else {
+            return nil
+        }
+        return WindowManager.shared.viewportContextMenu(for: window)
+    }
+
     override func resetCursorRects() {
         super.resetCursorRects()
         addCursorRect(pannableBounds, cursor: .openHand)

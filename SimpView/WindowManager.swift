@@ -253,6 +253,62 @@ final class WindowManager: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
 
+    func viewportContextMenu(for window: NSWindow) -> NSMenu {
+        window.makeKeyAndOrderFront(nil)
+        stopKeyboardNavigation()
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+
+        menu.addItem(ViewportMenuItem("Open…") { [self] in openImage() })
+        let recentItem = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
+        let recentMenu = NSMenu()
+        recentMenu.autoenablesItems = false
+        for url in recentDocumentURLs {
+            recentMenu.addItem(ViewportMenuItem(url.lastPathComponent) { [self] in
+                openRecentDocument(url)
+            })
+        }
+        recentMenu.addItem(.separator())
+        let clearItem = ViewportMenuItem("Clear Menu") { [self] in clearRecentDocuments() }
+        clearItem.isEnabled = !recentDocumentURLs.isEmpty
+        recentMenu.addItem(clearItem)
+        recentItem.submenu = recentMenu
+        menu.addItem(recentItem)
+
+        let finderItem = ViewportMenuItem("Show in Finder") { [self] in showInFinder() }
+        finderItem.isEnabled = activeImageURL != nil
+        menu.addItem(finderItem)
+        menu.addItem(.separator())
+
+        let previousItem = ViewportMenuItem("Previous Image") { [self] in previousImage() }
+        previousItem.isEnabled = activeCanNavigate
+        menu.addItem(previousItem)
+        let nextItem = ViewportMenuItem("Next Image") { [self] in nextImage() }
+        nextItem.isEnabled = activeCanNavigate
+        menu.addItem(nextItem)
+        menu.addItem(.separator())
+
+        let fitItem = ViewportMenuItem("Zoom to Fit") { [self] in setZoomToFit(!activeZoomToFit) }
+        fitItem.isEnabled = activeCanZoom
+        fitItem.state = activeZoomToFit ? .on : .off
+        menu.addItem(fitItem)
+        let fillItem = ViewportMenuItem("Zoom to Fill") { [self] in setZoomToFill(!activeZoomToFill) }
+        fillItem.isEnabled = activeCanZoom
+        fillItem.state = activeZoomToFill ? .on : .off
+        menu.addItem(fillItem)
+        let actualSizeItem = ViewportMenuItem("Actual Size") { [self] in actualSize() }
+        actualSizeItem.isEnabled = activeCanZoom
+        menu.addItem(actualSizeItem)
+        menu.addItem(.separator())
+
+        let fullScreenTitle = window.styleMask.contains(.fullScreen)
+            ? "Exit Full Screen" : "Enter Full Screen"
+        menu.addItem(ViewportMenuItem(fullScreenTitle) { [weak window] in
+            window?.toggleFullScreen(nil)
+        })
+        return menu
+    }
+
     func showInFinder() {
         guard let url = mostRecentWindowController?.imageDocument.fileURL else {
             return
@@ -741,4 +797,25 @@ final class WindowManager: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
 
+}
+
+// NSMenu needs an Objective-C target; keep each contextual action with its item.
+@MainActor
+private final class ViewportMenuItem: NSMenuItem {
+    private let performAction: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        performAction = action
+        super.init(title: title, action: #selector(invoke), keyEquivalent: "")
+        target = self
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc private func invoke() {
+        performAction()
+    }
 }
