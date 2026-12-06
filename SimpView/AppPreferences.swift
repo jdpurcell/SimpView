@@ -42,6 +42,7 @@ final class AppPreferences: NSObject, ObservableObject {
     @Published private(set) var navigationIntervalMilliseconds: Int
     @Published private(set) var navigationJumpDistance: Int
     @Published private(set) var preloadAdjacentImages: Bool
+    @Published private(set) var scrollingPans: Bool
     @Published private(set) var stickyZoom: Bool
     @Published private(set) var sessionQuitBehavior: SessionQuitBehavior
     @Published private(set) var quitOnLastWindowClosed: Bool
@@ -59,6 +60,7 @@ final class AppPreferences: NSObject, ObservableObject {
         static let navigationInterval = "navigationInterval"
         static let navigationJumpDistance = "navigationJumpDistance"
         static let preloadAdjacentImages = "preloadAdjacentImages"
+        static let scrollingPans = "scrollingPans"
         static let stickyZoom = "stickyZoom"
         static let sessionQuitBehavior = "sessionQuitBehavior"
         static let quitOnLastWindowClosed = "quitOnLastWindowClosed"
@@ -84,6 +86,7 @@ final class AppPreferences: NSObject, ObservableObject {
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
+        scrollingPans = Self.readBool(Key.scrollingPans, defaultValue: false, from: defaults)
         stickyZoom = Self.readBool(Key.stickyZoom, defaultValue: false, from: defaults)
         zoomStepPercent = Self.readZoomStepPercent(from: defaults)
         imageSortField = Self.readImageSortField(from: defaults)
@@ -121,6 +124,8 @@ final class AppPreferences: NSObject, ObservableObject {
     }
 
     func refresh() {
+        let newScrollingPans = Self.readBool(Key.scrollingPans, defaultValue: false, from: defaults)
+        if scrollingPans != newScrollingPans { scrollingPans = newScrollingPans }
         let newStickyZoom = Self.readBool(Key.stickyZoom, defaultValue: false, from: defaults)
         if stickyZoom != newStickyZoom { stickyZoom = newStickyZoom }
         let newZoomStepPercent = Self.readZoomStepPercent(from: defaults)
@@ -216,6 +221,11 @@ final class AppPreferences: NSObject, ObservableObject {
 
     func setPreloadAdjacentImages(_ value: Bool) {
         defaults.set(value, forKey: Key.preloadAdjacentImages)
+        refresh()
+    }
+
+    func setScrollingPans(_ value: Bool) {
+        defaults.set(value, forKey: Key.scrollingPans)
         refresh()
     }
 

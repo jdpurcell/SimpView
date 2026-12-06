@@ -1061,24 +1061,24 @@ private final class MagnifyingScrollView: NSScrollView, NSGestureRecognizerDeleg
         guard touchPanOrigin == nil else {
             return
         }
-        let isCommandScroll = event.modifierFlags.contains(.command)
+        let isPanScroll = event.modifierFlags.contains(.command) != AppPreferences.shared.scrollingPans
         let isMomentum = !event.momentumPhase.isEmpty
 
         if event.phase.contains(.began) && !isMomentum {
-            scrollMode = isCommandScroll ? .native : nil
-        } else if !isMomentum && isCommandScroll {
+            scrollMode = isPanScroll ? .native : nil
+        } else if !isMomentum && isPanScroll {
             scrollMode = .native
         } else if
             !isMomentum,
             scrollMode == .native,
-            !isCommandScroll
+            !isPanScroll
         {
             scrollMode = nil
         }
 
         if
             !isMomentum,
-            !isCommandScroll,
+            !isPanScroll,
             scrollMode == nil
         {
             determineScrollMode(from: event)
@@ -1100,7 +1100,7 @@ private final class MagnifyingScrollView: NSScrollView, NSGestureRecognizerDeleg
         let shouldScrollNatively =
             isMomentum
                 ? scrollMode == .native
-                : isCommandScroll
+                : isPanScroll
 
         if shouldScrollNatively {
             handlePanScroll(event)
@@ -1292,7 +1292,9 @@ private final class MagnifyingScrollView: NSScrollView, NSGestureRecognizerDeleg
             || event.phase.contains(.cancelled)
         {
             finishPanScroll()
-        } else if event.phase.contains(.ended) {
+        } else if event.phase.contains(.ended)
+            || (event.phase.isEmpty && event.momentumPhase.isEmpty)
+        {
             schedulePanScrollEnd()
         }
     }

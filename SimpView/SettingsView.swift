@@ -42,8 +42,8 @@ struct SettingsView: View {
                     .frame(width: 160)
                 }
 
-                LabeledContent("Dynamic Range") {
-                    Picker("Dynamic Range", selection: imageDynamicRange) {
+                LabeledContent("Dynamic range") {
+                    Picker("Dynamic range", selection: imageDynamicRange) {
                         Text("Standard")
                             .tag(ImageDynamicRange.standard)
                         Text("Constrained High")
@@ -54,6 +54,12 @@ struct SettingsView: View {
                     .labelsHidden()
                     .frame(width: 160)
                 }
+
+                Toggle("Scrolling pans", isOn: Binding(
+                    get: { preferences.scrollingPans },
+                    set: { preferences.setScrollingPans($0) }
+                ))
+                .help("Scroll to pan. Hold Command while scrolling to zoom vertically or navigate horizontally.")
             } header: {
                 Text("Images")
             }
