@@ -23,19 +23,35 @@ rm -f "$DIST_DIR/$DMG_FILENAME"
 if [[ -n "${APPLE_DEVID_APP_CERT_NAME:-}" ]]; then
 	echo "Signing app bundle"
 	codesign --sign "$APPLE_DEVID_APP_CERT_NAME" --deep --force --options runtime --timestamp "$APP_PATH"
+	codesign --verify --deep --strict "$APP_PATH"
+
+	TEAM_ID=$(codesign -dv --verbose=2 "$APP_PATH" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+	NOTARY_ARGS=(--apple-id "$APPLE_ID_USER" --password "$APPLE_ID_PASS" --team-id "$TEAM_ID")
+	echo "Notarizing app bundle"
+	# Keep normal output so notarytool's live progress remains visible in Actions.
+	ditto -c -k --keepParent "$APP_PATH" "$DIST_DIR/$BUILD_NAME-notarization.zip"
+	xcrun notarytool submit "$DIST_DIR/$BUILD_NAME-notarization.zip" "${NOTARY_ARGS[@]}" --wait
+	xcrun stapler staple "$APP_PATH"
+	xcrun stapler validate "$APP_PATH"
+	rm "$DIST_DIR/$BUILD_NAME-notarization.zip"
 fi
 
 echo "Creating disk image"
-hdiutil create -srcfolder "$APP_PATH" -volname "$BUILD_NAME" -format UDSB "temp.sparsebundle"
+STAGING=$(mktemp -d)
+ditto "$APP_PATH" "$STAGING/$APP_NAME"
+ln -s /Applications "$STAGING/Applications"
+# man hdiutil: an intermediate sparsebundle produces a more space-efficient DMG.
+hdiutil create -srcfolder "$STAGING" -volname "$BUILD_NAME" -format UDSB "temp.sparsebundle"
 hdiutil convert "temp.sparsebundle" -format ULFO -o "$DIST_DIR/$DMG_FILENAME"
-rm -rf "temp.sparsebundle"
+rm -r "temp.sparsebundle" "$STAGING"
 
 if [[ -n "${APPLE_DEVID_APP_CERT_NAME:-}" ]]; then
 	echo "Signing dmg file"
 	codesign --sign "$APPLE_DEVID_APP_CERT_NAME" --timestamp --identifier "$APP_IDENTIFIER.dmg" "$DIST_DIR/$DMG_FILENAME"
 
 	echo "Notarizing dmg file"
-	xcrun notarytool submit "$DIST_DIR/$DMG_FILENAME" --apple-id "$APPLE_ID_USER" --password "$APPLE_ID_PASS" --team-id "${APPLE_DEVID_APP_CERT_NAME: -11:10}" --wait
+	xcrun notarytool submit "$DIST_DIR/$DMG_FILENAME" "${NOTARY_ARGS[@]}" --wait
 	xcrun stapler staple "$DIST_DIR/$DMG_FILENAME"
 	xcrun stapler validate "$DIST_DIR/$DMG_FILENAME"
+	codesign --verify --strict "$DIST_DIR/$DMG_FILENAME"
 fi

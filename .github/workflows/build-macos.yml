@@ -9,13 +9,12 @@ on:
 
 jobs:
   build-macos:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Compute build suffix
-        id: build_meta
         shell: bash
         run: |
           BUILD_SUFFIX="$(date '+%Y-%m-%d').${GITHUB_SHA::7}"
@@ -44,6 +43,8 @@ jobs:
           APPLE_ID_USER: ${{ secrets.APPLE_ID_USER }}
           APPLE_ID_PASS: ${{ secrets.APPLE_ID_PASS }}
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           & .github/scripts/install_cert.ps1
           bash ./.github/scripts/package_dmg.sh "$env:BUILD_SUFFIX"
 
@@ -51,4 +52,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: dist
+          if-no-files-found: error
           archive: false
