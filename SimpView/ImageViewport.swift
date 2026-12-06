@@ -240,7 +240,7 @@ final class ZoomableImageView: NSView {
         scrollView.drawsBackground = false
         scrollView.contentView = clipView
         scrollView.documentView = imageView
-        scrollView.installMagnificationGestureRecognizer()
+        scrollView.installGestureRecognizers()
 
         scrollView.userMagnificationBegan = { [weak self] in
             guard let self else {
@@ -731,7 +731,7 @@ private extension ImageDynamicRange {
     }
 }
 
-private final class MagnifyingScrollView: NSScrollView {
+private final class MagnifyingScrollView: NSScrollView, NSGestureRecognizerDelegate {
     private enum ScrollMode {
         case native
         case zoom
@@ -757,6 +757,7 @@ private final class MagnifyingScrollView: NSScrollView {
     private var magnificationAnchorInWindow: NSPoint?
     private var magnificationGestureRecognizer:
         NSMagnificationGestureRecognizer?
+    private var touchPanOrigin: NSPoint?
     fileprivate var isScrollSequenceActive = false
     private var dragStartLocation: NSPoint?
     private var dragStartOrigin: NSPoint?
@@ -858,13 +859,89 @@ private final class MagnifyingScrollView: NSScrollView {
     override func magnify(with event: NSEvent) {
     }
 
-    fileprivate func installMagnificationGestureRecognizer() {
+    fileprivate func installGestureRecognizers() {
         let recognizer = NSMagnificationGestureRecognizer(
             target: self,
             action: #selector(handleMagnificationGesture(_:))
         )
         addGestureRecognizer(recognizer)
         magnificationGestureRecognizer = recognizer
+
+        if #available(macOS 27.0, *) {
+            // Use our own resistance and snap-back for screen drags too.
+            isTouchScrollingEnabled = false
+            let pan = NSPanGestureRecognizer(
+                target: self,
+                action: #selector(handleTouchPan(_:))
+            )
+            pan.allowedTouchTypes = .direct
+            pan.buttonMask = 0
+            pan.minimumNumberOfTouches = 1
+            pan.maximumNumberOfTouches = 1
+            pan.delegate = self
+            addGestureRecognizer(pan)
+        }
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: NSGestureRecognizer,
+        shouldAttemptToRecognizeWith event: NSEvent
+    ) -> Bool {
+        // Only the screen pan uses this delegate. Mouse/trackpad keep their paths.
+        false
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: NSGestureRecognizer,
+        shouldReceive touch: NSTouch
+    ) -> Bool {
+        touch.type == .direct && pannableBounds.contains(touch.location(in: self))
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: NSGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: NSGestureRecognizer
+    ) -> Bool {
+        // Adding a second finger cancels the one-finger pan and permits pinch.
+        otherGestureRecognizer === magnificationGestureRecognizer
+    }
+
+    @objc private func handleTouchPan(_ recognizer: NSPanGestureRecognizer) {
+        switch recognizer.state {
+        case .began:
+            guard !isMagnifying else {
+                return
+            }
+            touchPanOrigin = contentView.bounds.origin
+            userPanBegan?()
+            applyTouchPan(recognizer)
+        case .changed:
+            applyTouchPan(recognizer)
+        case .ended, .cancelled, .failed:
+            finishTouchPan()
+        default:
+            break
+        }
+    }
+
+    private func applyTouchPan(_ recognizer: NSPanGestureRecognizer) {
+        guard let touchPanOrigin, magnification.isFinite, magnification > 0 else {
+            return
+        }
+        // Window coordinates match the existing mouse drag path, independent of zoom.
+        let translation = recognizer.translation(in: nil)
+        userPanned?(NSPoint(
+            x: touchPanOrigin.x - translation.x / magnification,
+            y: touchPanOrigin.y - translation.y / magnification
+        ))
+    }
+
+    private func finishTouchPan() {
+        guard touchPanOrigin != nil else {
+            return
+        }
+        touchPanOrigin = nil
+        userPanEnded?()
     }
 
     @objc private func handleMagnificationGesture(
@@ -876,6 +953,7 @@ private final class MagnifyingScrollView: NSScrollView {
                 return
             }
 
+            finishTouchPan()
             isMagnifying = true
             magnificationAtGestureStart = magnification
 
@@ -930,6 +1008,9 @@ private final class MagnifyingScrollView: NSScrollView {
     }
 
     override func scrollWheel(with event: NSEvent) {
+        guard touchPanOrigin == nil else {
+            return
+        }
         let isCommandScroll = event.modifierFlags.contains(.command)
         let isMomentum = !event.momentumPhase.isEmpty
 

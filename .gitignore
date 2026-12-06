@@ -3,4 +3,5 @@ build/
 dist/
 *.xcuserstate
 xcuserdata/
+SimpView.xcodeproj/project.xcworkspace/
 .DS_Store
